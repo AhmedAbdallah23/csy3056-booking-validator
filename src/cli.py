@@ -17,7 +17,7 @@ from pathlib import Path
 
 from .config import load_settings
 from .monitoring import check_alerts, configure_logging
-from .schedule import BookingSchedule
+from .schedule import BookingSchedule, safe_request_id
 from .version import APP_NAME, APP_VERSION
 
 
@@ -61,9 +61,8 @@ def main(argv=None):
     print(f"{'REQUEST':<10} {'RESULT':<9} {'REASON':<20} MESSAGE")
     for raw in requests:
         result = schedule.submit(raw)
-        request_id = raw.get("booking_id", "?") if isinstance(raw, dict) else "?"
         outcome = "ACCEPTED" if result.accepted else "REJECTED"
-        print(f"{str(request_id)[:10]:<10} {outcome:<9} {result.reason.value:<20} {result.message}")
+        print(f"{safe_request_id(raw):<10} {outcome:<9} {result.reason.value:<20} {result.message}")
 
     metrics = schedule.metrics
     summary = metrics.to_dict()
