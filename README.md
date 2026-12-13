@@ -1,3 +1,195 @@
-This scaffold is only a technical starting point. The placeholder component and test are not sufficient for a strong submission. You must adapt the scaffold to your own chosen software system, implement a meaningful Python component, write relevant tests, and explain how your CI/CD and Docker evidence supports reliable delivery.
+# ClinicSlot - GP appointment booking validator
 
-You may modify or reorganise the structure where appropriate, provided your final submission still meets the assessment requirements and clearly demonstrates the required Python implementation, automated testing, CI/CD pipeline, Dockerfile, and supporting evidence.
+CSY3056 Development Operations & Software Testing - AS1
+
+**Repository:** `https://github.com/<your-username>/clinicslot-csy3056` *(update once pushed)*
+
+## What it is
+
+ClinicSlot is a proposed online appointment booking system for a small GP
+surgery. Patients book through a website, receptionists manage the diary and
+clinicians see their list for the day.
+
+This repository contains one focused component of that system: the **booking
+validator**. Every booking request goes through it before it is saved, and it
+decides whether the appointment is allowed. Getting this wrong has real
+consequences - a double-booked clinician, a patient turning up when the
+surgery is closed, or a duplicate booking taking a slot someone else needed.
+
+The rest of the system (web front end, database, notifications) is out of
+scope; the focus is on testing, automation and a repeatable delivery process.
+
+### Booking rules
+
+| Rule | Detail | Reason code |
+|------|--------|-------------|
+| Valid request | IDs in the format `B-123`, `P-1234`, `C-01`; ISO date-times with no timezone; notes up to 200 printable characters | `INVALID_INPUT` |
+| No duplicates | The same `booking_id` can't be booked twice (double click / retry) | `DUPLICATE_BOOKING` |
+| Order | End must be after start | `END_BEFORE_START` |
+| Length | 10 to 60 minutes | `TOO_SHORT` / `TOO_LONG` |
+| Slots | Start and end on a 5 minute boundary | `MISALIGNED_SLOT` |
+| Opening days | Mon-Fri; Saturday only if the feature flag is on; Sunday closed | `CLINIC_CLOSED` |
+| Opening hours | Mon-Fri 08:00-18:00, Saturday 09:00-12:00 | `OUTSIDE_HOURS` |
+| Notice | At least 2 hours ahead, at most 90 days ahead | `INSUFFICIENT_NOTICE` / `TOO_FAR_AHEAD` |
+| Clinician clash | Clinician can't have overlapping appointments (back-to-back is fine) | `CLINICIAN_CONFLICT` |
+| Patient clash | Patient can't be in two appointments at once | `PATIENT_CONFLICT` |
+| Unexpected error | Request is refused rather than risk a bad booking (fail closed) | `INTERNAL_ERROR` |
+
+## Project structure
+
+```
+src/
+  validator.py      booking rules - parse a request and accept/reject it
+  schedule.py       holds accepted bookings, logs every decision, counts metrics
+  monitoring.py     logging setup, metrics and the rejection-rate alert
+  config.py         rule values + settings read from environment variables
+  cli.py            command line entry point (what the container runs)
+  version.py        release version
+tests/
+  unit/             one rule at a time - normal, boundary, invalid and edge cases
+  integration/      schedule + validator + logs together, CLI system tests, release scripts
+  regression/       tests tied to fixed defects (see docs/DEFECT_LOG.md)
+scripts/
+  build_release.py  builds dist/clinicslot-<version>-build<N>.zip + build-info.txt
+  verify_release.py fails if the ZIP is missing files or contains things it shouldn't
+infra/terraform/    generates dev/test/staging/prod settings files (Infrastructure as Code)
+data/               fictional sample booking requests (no real patient data)
+docs/               defect log and evidence notes
+Jenkinsfile         CI/CD pipeline
+Dockerfile          container image for the component and its tests
+```
+
+## Running it locally
+
+Needs Python 3.11+ (developed on 3.12).
+
+```bat
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -r requirements-dev.txt
+```
+
+Run the tests:
+
+```bat
+python -m pytest -v
+python -m pytest tests/unit -v                 :: only the unit tests
+python -m coverage run -m pytest
+python -m coverage report                      :: line + branch coverage
+```
+
+Run the component on the sample requests:
+
+```bat
+python -m src.cli --input data/sample_requests.json --now 2027-01-11T08:00 --metrics-out reports/metrics.json
+```
+
+`--now` fixes the current time so the output is the same every run. Leave it
+out to use the real clock.
+
+Other checks the pipeline runs:
+
+```bat
+python -m ruff check src tests scripts
+python -m bandit -r src scripts -ll
+python scripts/build_release.py
+python scripts/verify_release.py
+```
+
+## Docker
+
+```bat
+docker build -t clinicslot:1.0.0 .
+docker run --rm clinicslot:1.0.0                          :: runs the sample requests
+docker run --rm clinicslot:1.0.0 python -m pytest -v      :: runs the tests inside the container
+```
+
+The image uses a pinned `python:3.12-slim` base, installs dependencies before
+copying the source (so that layer is cached), and runs as a non-root user.
+
+The same image can be started with each environment's settings:
+
+```bat
+docker run --rm --env-file envs/staging.env clinicslot:1.0.0
+```
+
+The `envs/*.env` files are generated by Terraform (next section).
+
+## Environments (Terraform)
+
+`infra/terraform` defines the settings for dev, test, staging and prod in one
+place and writes an env file for each. It only uses Terraform's `local`
+provider, so nothing is created in the cloud.
+
+```bat
+cd infra\terraform
+terraform init
+terraform validate
+terraform plan
+terraform apply
+```
+
+| Setting | dev | test | staging | prod |
+|---------|-----|------|---------|------|
+| LOG_LEVEL | DEBUG | INFO | INFO | INFO |
+| FEATURE_SATURDAY_CLINIC | true | true | true | **false** |
+| ALERT_REJECTION_RATE | 0.5 | 0.5 | 0.3 | 0.3 |
+
+The Saturday clinic code is deployed everywhere but only switched on in prod
+when the surgery is ready, so deployment and release are separate decisions.
+`examples/aws_ec2.tf.example` sketches how a hosted version could be
+provisioned on AWS; it is not applied.
+
+## Jenkins pipeline
+
+Jenkins job: **Pipeline script from SCM** -> Git -> this repository's HTTPS URL,
+branch `*/main` (or a Multibranch Pipeline to build feature branches too),
+script path `Jenkinsfile`. Jenkins needs Python, Git and Docker on its PATH.
+
+| # | Stage | What it does | Evidence |
+|---|-------|--------------|----------|
+| 1 | Checkout | Gets the Jenkinsfile and source from GitHub, records branch + commit | commit hash in console |
+| 2 | Setup Environment | Fresh virtual environment, pinned dependencies, reads app version | Python version, image tag |
+| 3 | Lint | `ruff` - catches obvious mistakes in seconds | ruff output |
+| 4 | Security Scan | `bandit` SAST; medium/high findings fail the build | `reports/bandit.json` |
+| 5 | Unit Tests | Fast tests for each rule, with coverage | JUnit results `unit-tests.xml` |
+| 6 | Integration & Regression Tests | Components together, CLI system tests, fixed defects | JUnit results `integration-tests.xml` |
+| 7 | Coverage Gate | Fails if branch+line coverage is under 90% | `coverage.xml`, HTML report |
+| 8 | Package Release | Versioned ZIP + `build-info.txt` (version, build, commit, time) | `dist/` |
+| 9 | Verify Release | Checks required files are in the ZIP and nothing sensitive is | console |
+| 10 | Docker Build | Builds `clinicslot:<version>-b<build>` and `:latest` | `docker image ls` |
+| 11 | Container Smoke Test | Runs the tests inside the image and the default command; saves `docker logs` | `reports/container-run.log` |
+| 12 | Archive Release | Archives the ZIP and build-info against the build | Build artifacts |
+| 13 | Promote to Staging | Optional (`PROMOTE_TO_STAGING`): manual approval, then the same image is tagged `:staging` | input step, tags |
+
+Any failure stops the pipeline at that stage, so a failing test means no ZIP
+and no image. Jenkins also polls GitHub every ~2 minutes for new commits.
+
+## Release and rollback
+
+- Every build produces an image tag `<version>-b<build number>` that is never
+  reused, and `build-info.txt` links it to a Git commit.
+- **Build once, promote the same image**: staging and prod run the image that
+  passed the pipeline, only the env file changes.
+- Before promoting, the current staging image is tagged `:staging-previous`.
+  **Rollback** = put that image back (`docker tag clinicslot:staging-previous clinicslot:staging`)
+  or run any earlier `clinicslot:<version>-b<N>` tag.
+- New behaviour such as the Saturday clinic goes out behind a feature flag, so
+  it can be switched off without a redeploy.
+
+## Monitoring and security
+
+- Every decision is logged as `key=value` (request ID, clinician, time,
+  outcome, reason, decision time). Patient references and notes are never
+  logged.
+- At the end of a run the service logs a summary and raises a
+  `HIGH_REJECTION_RATE` alert if too many requests are being rejected
+  (minimum 5 requests, so one rejection can't trigger it).
+- Input is strictly validated (ID formats, no control characters) which keeps
+  bad data and fake log lines out.
+- Bandit security gate, pinned dependency versions, non-root container,
+  release check that blocks `.env`/state/log files, no secrets in the repo.
+
+## Defects
+
+See [docs/DEFECT_LOG.md](docs/DEFECT_LOG.md).
