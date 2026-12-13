@@ -1,0 +1,17 @@
+# Keep the build context small and stop local files leaking into the image
+.git
+.venv
+venv
+**/__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.coverage
+reports
+dist
+envs
+infra
+docs
+*.log
+.env
+Jenkinsfile
