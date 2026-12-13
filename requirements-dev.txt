@@ -1,0 +1,6 @@
+# Tools used by the Jenkins pipeline and for local development.
+# Versions are pinned so every build uses the same tools (no surprise upgrades).
+-r requirements.txt
+coverage==7.18.0
+ruff==0.17.7
+bandit==1.9.4

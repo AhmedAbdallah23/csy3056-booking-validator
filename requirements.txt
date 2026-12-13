@@ -1,1 +1,3 @@
-pytest
+# Needed inside the Docker image so the container can run the test suite.
+# The booking component itself only uses the Python standard library.
+pytest==9.2.0

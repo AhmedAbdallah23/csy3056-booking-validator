@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Test / coverage output (Jenkins regenerates these every build)
+.coverage
+.coverage.*
+reports/
+htmlcov/
+
+# Release output - Jenkins builds and archives its own copy
+dist/
+
+# Logs
+*.log
+
+# Terraform - state can contain sensitive values, never commit it
+infra/terraform/.terraform/
+infra/terraform/.terraform.lock.hcl
+infra/terraform/*.tfstate
+infra/terraform/*.tfstate.*
+infra/terraform/terraform.exe
+envs/
+
+# Secrets / local settings
+.env
+*.pem
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
