@@ -8,6 +8,7 @@ smallest justified fix and re-run everything.
 |----|----------|--------|-----------------|
 | DEF-001 | Manual run of the CLI | Fixed | `test_def001_messages_show_readable_durations` |
 | DEF-002 | Running the test suite inside the Docker image | Fixed | Container Smoke Test stage (runs pytest in the image every build) |
+| DEF-003 | First Jenkins build (main #1) | Fixed | Every Jenkins build compiles the Jenkinsfile first |
 
 ---
 
@@ -85,3 +86,34 @@ The image now contains the component and the tests for the component.
 **Prevention:** the Container Smoke Test stage runs `python -m pytest` inside
 the freshly built image on every build, so a mismatch between the image and
 the repo fails the pipeline before anything is archived.
+
+---
+
+## DEF-003 - First Jenkins build failed before any stage ran
+
+**Found:** Jenkins build `main #1`, the first run of the pipeline on the local
+Jenkins server. The build went straight to FAILURE with no stages in the
+Stage View.
+
+**Evidence (console output):**
+
+```
+Obtained Jenkinsfile from a095b23cc04a04b103e9705662448dd78b692e45
+org.codehaus.groovy.control.MultipleCompilationErrorsException: startup failed:
+WorkflowScript: 79: Step does not take a single required parameter - use named parameters instead @ line 79, column 17.
+                   run "${env.PYTHON} -m venv .venv"
+```
+
+**Cause:** a pipeline fault, not an application fault. The Jenkinsfile defined
+a helper function called `run` (to switch between `bat` and `sh`), but `run`
+is already the name of a Jenkins pipeline step on this server. Declarative
+Pipeline resolved `run "..."` to that step instead of the helper, so the
+script failed to compile and no stage executed. It could not be caught
+locally because nothing outside Jenkins compiles a Jenkinsfile.
+
+**Fix:** renamed the helper to `runCmd` and updated every call. No
+application code changed.
+
+**Lesson:** start diagnosis at the first error and identify which layer it is
+in (Lecture 4: source, agent, application or pipeline). Here the app and tests
+were fine - the delivery definition was wrong.

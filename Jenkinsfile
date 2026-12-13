@@ -7,7 +7,7 @@
 //
 // Written for a Windows Jenkins agent (bat) but also works on Linux (sh).
 
-def run(String command) {
+def runCmd(String command) {
     if (isUnix()) {
         sh command
     } else {
@@ -76,9 +76,9 @@ pipeline {
                 script {
                     env.VENV_PY = isUnix() ? '.venv/bin/python' : '.venv\\Scripts\\python.exe'
                 }
-                run "${env.PYTHON} -m venv .venv"
-                run "${env.VENV_PY} -m pip install --disable-pip-version-check -q -r requirements-dev.txt"
-                run "${env.VENV_PY} --version"
+                runCmd "${env.PYTHON} -m venv .venv"
+                runCmd "${env.VENV_PY} -m pip install --disable-pip-version-check -q -r requirements-dev.txt"
+                runCmd "${env.VENV_PY} --version"
                 script {
                     env.APP_VERSION = capture("${env.VENV_PY} -c \"from src.version import APP_VERSION; print(APP_VERSION)\"")
                     env.IMAGE_TAG = "${env.APP_VERSION}-b${env.BUILD_NUMBER}"
@@ -89,7 +89,7 @@ pipeline {
 
         stage('Lint') {
             steps {
-                run "${env.VENV_PY} -m ruff check src tests scripts"
+                runCmd "${env.VENV_PY} -m ruff check src tests scripts"
             }
         }
 
@@ -97,14 +97,14 @@ pipeline {
             steps {
                 // Full report kept for the build record, then the actual gate:
                 // any medium/high severity finding fails the build (Practical 11)
-                run "${env.VENV_PY} -m bandit -r src scripts -f json -o reports/bandit.json --exit-zero -q"
-                run "${env.VENV_PY} -m bandit -r src scripts -ll"
+                runCmd "${env.VENV_PY} -m bandit -r src scripts -f json -o reports/bandit.json --exit-zero -q"
+                runCmd "${env.VENV_PY} -m bandit -r src scripts -ll"
             }
         }
 
         stage('Unit Tests') {
             steps {
-                run "${env.VENV_PY} -m coverage run -m pytest tests/unit -v --junitxml=reports/unit-tests.xml"
+                runCmd "${env.VENV_PY} -m coverage run -m pytest tests/unit -v --junitxml=reports/unit-tests.xml"
             }
             post {
                 always {
@@ -115,7 +115,7 @@ pipeline {
 
         stage('Integration & Regression Tests') {
             steps {
-                run "${env.VENV_PY} -m coverage run --append -m pytest tests/integration tests/regression -v --junitxml=reports/integration-tests.xml"
+                runCmd "${env.VENV_PY} -m coverage run --append -m pytest tests/integration tests/regression -v --junitxml=reports/integration-tests.xml"
             }
             post {
                 always {
@@ -128,28 +128,28 @@ pipeline {
             steps {
                 // Tests observe, the gate decides: passing tests with too little
                 // coverage still blocks the release
-                run "${env.VENV_PY} -m coverage xml -o reports/coverage.xml"
-                run "${env.VENV_PY} -m coverage html -d reports/coverage-html"
-                run "${env.VENV_PY} -m coverage report --fail-under=${env.COVERAGE_MIN}"
+                runCmd "${env.VENV_PY} -m coverage xml -o reports/coverage.xml"
+                runCmd "${env.VENV_PY} -m coverage html -d reports/coverage-html"
+                runCmd "${env.VENV_PY} -m coverage report --fail-under=${env.COVERAGE_MIN}"
             }
         }
 
         stage('Package Release') {
             steps {
-                run "${env.VENV_PY} scripts/build_release.py"
+                runCmd "${env.VENV_PY} scripts/build_release.py"
             }
         }
 
         stage('Verify Release') {
             steps {
-                run "${env.VENV_PY} scripts/verify_release.py"
+                runCmd "${env.VENV_PY} scripts/verify_release.py"
             }
         }
 
         stage('Docker Build') {
             steps {
-                run "docker build --build-arg APP_VERSION=${env.APP_VERSION} --build-arg GIT_COMMIT=${env.GIT_COMMIT} -t ${env.IMAGE_NAME}:${env.IMAGE_TAG} -t ${env.IMAGE_NAME}:latest ."
-                run "docker image ls ${env.IMAGE_NAME}"
+                runCmd "docker build --build-arg APP_VERSION=${env.APP_VERSION} --build-arg GIT_COMMIT=${env.GIT_COMMIT} -t ${env.IMAGE_NAME}:${env.IMAGE_TAG} -t ${env.IMAGE_NAME}:latest ."
+                runCmd "docker image ls ${env.IMAGE_NAME}"
             }
         }
 
@@ -158,12 +158,12 @@ pipeline {
                 script {
                     def container = "clinicslot-smoke-${env.BUILD_NUMBER}"
                     // 1) the image can reproduce the test results on its own
-                    run "docker run --rm ${env.IMAGE_NAME}:${env.IMAGE_TAG} python -m pytest -q"
+                    runCmd "docker run --rm ${env.IMAGE_NAME}:${env.IMAGE_TAG} python -m pytest -q"
                     // 2) the default command runs; keep the container so its logs can be read
                     runIgnoringErrors "docker rm -f ${container}"
-                    run "docker run --name ${container} ${env.IMAGE_NAME}:${env.IMAGE_TAG}"
-                    run "docker logs ${container} > reports/container-run.log 2>&1"
-                    run "docker rm ${container}"
+                    runCmd "docker run --name ${container} ${env.IMAGE_NAME}:${env.IMAGE_TAG}"
+                    runCmd "docker logs ${container} > reports/container-run.log 2>&1"
+                    runCmd "docker rm ${container}"
                     def logText = readFile('reports/container-run.log')
                     echo logText
                     if (!logText.contains('event=run_summary')) {
@@ -193,8 +193,8 @@ pipeline {
                     runIgnoringErrors "docker tag ${env.IMAGE_NAME}:staging ${env.IMAGE_NAME}:staging-previous"
                 }
                 // Same tested image, staging configuration (build once, promote)
-                run "docker tag ${env.IMAGE_NAME}:${env.IMAGE_TAG} ${env.IMAGE_NAME}:staging"
-                run "docker run --rm -e CLINIC_ENV=staging -e FEATURE_SATURDAY_CLINIC=true ${env.IMAGE_NAME}:staging"
+                runCmd "docker tag ${env.IMAGE_NAME}:${env.IMAGE_TAG} ${env.IMAGE_NAME}:staging"
+                runCmd "docker run --rm -e CLINIC_ENV=staging -e FEATURE_SATURDAY_CLINIC=true ${env.IMAGE_NAME}:staging"
             }
         }
     }
