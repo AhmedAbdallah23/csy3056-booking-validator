@@ -1,0 +1,32 @@
+# NOT APPLIED - example only (renamed .example so terraform ignores it).
+#
+# In a real deployment the clinic would need somewhere to run the image.
+# This sketch shows how Terraform could create a small AWS server in London
+# and a container registry for the tagged images Jenkins builds. It is not
+# used in the coursework because it needs an AWS account and costs money.
+
+provider "aws" {
+  region = "eu-west-2"
+}
+
+# Registry for clinicslot:<version>-b<build> images pushed by Jenkins
+resource "aws_ecr_repository" "clinicslot" {
+  name                 = "clinicslot"
+  image_tag_mutability = "IMMUTABLE" # a tag always means the same image
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+}
+
+resource "aws_instance" "booking_staging" {
+  ami           = "resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+  instance_type = "t3.micro"
+
+  tags = {
+    Name        = "clinicslot-staging"
+    Environment = "staging"
+  }
+}
+
+# A second identical instance would give a blue-green pair for prod,
+# with a load balancer switching traffic between them.
