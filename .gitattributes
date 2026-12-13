@@ -1,0 +1,6 @@
+* text=auto
+
+# Files read inside Linux containers or used to generate env files must keep LF
+*.tpl text eol=lf
+*.sh text eol=lf
+Dockerfile text eol=lf
