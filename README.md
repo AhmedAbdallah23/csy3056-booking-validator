@@ -2,7 +2,7 @@
 
 CSY3056 Development Operations & Software Testing - AS1
 
-**Repository:** `https://github.com/<your-username>/clinicslot-csy3056` *(update once pushed)*
+**Repository:** https://github.com/AhmedAbdallah23/csy3056-booking-validator
 
 ## What it is
 
