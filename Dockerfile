@@ -29,7 +29,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY pyproject.toml .
 COPY src ./src
 COPY data ./data
-COPY scripts ./scripts
+# Release tooling (scripts/ and its tests) runs on the Jenkins agent, not in the image
 COPY tests ./tests
 
 # Run as a normal user instead of root

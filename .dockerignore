@@ -15,3 +15,6 @@ docs
 *.log
 .env
 Jenkinsfile
+scripts
+# needs the full repository checkout, so it only runs in the pipeline
+tests/integration/test_release_scripts.py

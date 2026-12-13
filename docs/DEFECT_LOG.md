@@ -7,6 +7,7 @@ smallest justified fix and re-run everything.
 | ID | Found by | Status | Regression test |
 |----|----------|--------|-----------------|
 | DEF-001 | Manual run of the CLI | Fixed | `test_def001_messages_show_readable_durations` |
+| DEF-002 | Running the test suite inside the Docker image | Fixed | Container Smoke Test stage (runs pytest in the image every build) |
 
 ---
 
@@ -37,3 +38,50 @@ tests checked the message text, so nothing failed.
 messages and that `:00:00` never appears. Lesson: a passing suite only proves
 what the assertions check - the unit tests checked the reason code but not
 the message.
+
+---
+
+## DEF-002 - Tests passed locally but 4 failed inside the container
+
+**Found:** after adding the Dockerfile, building the image and running the
+suite inside it:
+
+```
+docker build -t clinicslot:1.0.0-blocal .
+docker run --rm clinicslot:1.0.0-blocal python -m pytest -q
+...
+FAILED tests/integration/test_release_scripts.py::test_verify_main_exit_codes
+4 failed, 122 passed
+```
+
+On the laptop the same command gave 126 passed.
+
+**Evidence:**
+
+```
+E   FileNotFoundError: [Errno 2] No such file or directory: '/app/README.md'
+```
+
+`docker run --rm clinicslot:1.0.0-blocal ls` showed the image only contains
+`data pyproject.toml requirements.txt scripts src tests` - no README.md or
+Dockerfile.
+
+**Cause:** the release-packaging tests build a release ZIP, which needs the
+whole repository (README, Dockerfile). The Dockerfile copied `scripts/` and all
+of `tests/` into the image, but not those files. Classic "works on my
+machine": same code, different environment.
+
+**Options considered:**
+1. Copy README.md and Dockerfile into the image too - makes the tests pass,
+   but ships build files the running service never uses.
+2. Keep release tooling out of the runtime image - the packaging scripts run on
+   the Jenkins agent (Package Release / Verify Release stages), so their tests
+   belong there as well.
+
+**Fix:** option 2. Removed `COPY scripts` from the Dockerfile and added
+`scripts` and `tests/integration/test_release_scripts.py` to `.dockerignore`.
+The image now contains the component and the tests for the component.
+
+**Prevention:** the Container Smoke Test stage runs `python -m pytest` inside
+the freshly built image on every build, so a mismatch between the image and
+the repo fails the pipeline before anything is archived.
