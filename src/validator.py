@@ -127,6 +127,14 @@ def parse_request(raw, max_notes_length=200):
     )
 
 
+def describe(duration):
+    """Readable text for a timedelta, e.g. '2 hours' or '10 minutes' (not '2:00:00')."""
+    minutes = int(duration.total_seconds() // 60)
+    if minutes >= 120 and minutes % 60 == 0:
+        return f"{minutes // 60} hours"
+    return f"{minutes} minutes"
+
+
 def overlaps(a_start, a_end, b_start, b_end):
     """True if [a_start, a_end) and [b_start, b_end) share any time."""
     return a_start < b_end and b_start < a_end
@@ -157,11 +165,11 @@ def _check_times(booking, rules):
     duration = end - start
     if duration < rules.min_duration:
         return ValidationResult.reject(
-            Reason.TOO_SHORT, f"Appointments must be at least {rules.min_duration} long"
+            Reason.TOO_SHORT, f"Appointments must be at least {describe(rules.min_duration)} long"
         )
     if duration > rules.max_duration:
         return ValidationResult.reject(
-            Reason.TOO_LONG, f"Appointments can be at most {rules.max_duration} long"
+            Reason.TOO_LONG, f"Appointments can be at most {describe(rules.max_duration)} long"
         )
 
     if not (_is_aligned(start, rules.slot_minutes) and _is_aligned(end, rules.slot_minutes)):
@@ -187,7 +195,7 @@ def _check_booking_window(booking, rules, now):
     if lead_time < rules.min_notice:
         return ValidationResult.reject(
             Reason.INSUFFICIENT_NOTICE,
-            f"Appointments must be booked at least {rules.min_notice} in advance",
+            f"Appointments must be booked at least {describe(rules.min_notice)} in advance",
         )
     if lead_time > rules.max_advance:
         return ValidationResult.reject(
