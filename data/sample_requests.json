@@ -1,0 +1,18 @@
+[
+  {"booking_id": "B-1001", "patient_ref": "P-2001", "clinician_id": "C-01", "start": "2027-01-12T09:00", "end": "2027-01-12T09:15", "notes": "Routine check-up"},
+  {"booking_id": "B-1002", "patient_ref": "P-2002", "clinician_id": "C-01", "start": "2027-01-12T09:15", "end": "2027-01-12T09:30", "notes": ""},
+  {"booking_id": "B-1003", "patient_ref": "P-2003", "clinician_id": "C-01", "start": "2027-01-12T09:20", "end": "2027-01-12T09:35", "notes": "Asked for 9:20"},
+  {"booking_id": "B-1004", "patient_ref": "P-2004", "clinician_id": "C-02", "start": "2027-01-12T09:20", "end": "2027-01-12T09:35"},
+  {"booking_id": "B-1005", "patient_ref": "P-2001", "clinician_id": "C-02", "start": "2027-01-12T09:05", "end": "2027-01-12T09:20"},
+  {"booking_id": "B-1006", "patient_ref": "P-2005", "clinician_id": "C-01", "start": "2027-01-11T09:00", "end": "2027-01-11T09:15", "notes": "Same day request"},
+  {"booking_id": "B-1007", "patient_ref": "P-2006", "clinician_id": "C-03", "start": "2027-01-12T17:50", "end": "2027-01-12T18:10"},
+  {"booking_id": "B-1008", "patient_ref": "P-2007", "clinician_id": "C-03", "start": "2027-01-16T10:00", "end": "2027-01-16T10:15", "notes": "Saturday please"},
+  {"booking_id": "B-1009", "patient_ref": "P-2008", "clinician_id": "C-02", "start": "2027-01-13T11:00", "end": "2027-01-13T12:30", "notes": "Long consultation"},
+  {"booking_id": "B-1001", "patient_ref": "P-2001", "clinician_id": "C-01", "start": "2027-01-12T09:00", "end": "2027-01-12T09:15", "notes": "Routine check-up"},
+  {"booking_id": "B-1010", "patient_ref": "Jane Doe", "clinician_id": "C-01", "start": "2027-01-12T11:00", "end": "2027-01-12T11:15"},
+  {"booking_id": "B-1011", "patient_ref": "P-2009", "clinician_id": "C-03", "start": "2027-01-14T14:00", "end": "2027-01-14T14:20", "notes": "Blood test results"},
+  {"booking_id": "B-1012", "patient_ref": "P-2010", "clinician_id": "C-02", "start": "2027-01-11T08:30", "end": "2027-01-11T08:45", "notes": "Feeling unwell today"},
+  {"booking_id": "B-1013", "patient_ref": "P-2011", "clinician_id": "C-03", "start": "2027-01-11T09:30", "end": "2027-01-11T09:45", "notes": "Child has a temperature"},
+  {"booking_id": "B-1014", "patient_ref": "P-2012", "clinician_id": "C-01", "start": "2027-01-12T10:00", "end": "2027-01-12T10:20", "notes": "Medication review"},
+  {"booking_id": "B-1015", "patient_ref": "P-2013", "clinician_id": "C-02", "start": "2027-01-13T15:00", "end": "2027-01-13T15:15"}
+]
