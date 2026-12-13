@@ -70,6 +70,24 @@ def test_input_that_is_not_a_list_returns_error_code(tmp_path):
     assert main(["--input", str(bad), "--now", NOW]) == 2
 
 
+def test_crafted_booking_id_cannot_add_fake_lines_to_output(tmp_path, capsys):
+    # The output table is read by reception staff and could be saved/parsed.
+    # A booking_id containing a newline must not be able to print a fake
+    # "ACCEPTED" row for a booking that was never accepted.
+    crafted = tmp_path / "crafted.json"
+    crafted.write_text(
+        '[{"booking_id": "B-1\\nB-9999     ACCEPTED", "patient_ref": "P-2001",'
+        ' "clinician_id": "C-01", "start": "2027-01-12T09:00", "end": "2027-01-12T09:15"}]',
+        encoding="utf-8",
+    )
+    assert main(["--input", str(crafted), "--now", NOW]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert not any(line.startswith("B-9999") for line in lines)
+    rows = [line for line in lines if "REJECTED" in line or "ACCEPTED " in line]
+    assert len(rows) == 1
+    assert "INVALID_INPUT" in rows[0]
+
+
 def test_broken_json_returns_error_code(tmp_path):
     bad = tmp_path / "bad.json"
     bad.write_text("[{", encoding="utf-8")

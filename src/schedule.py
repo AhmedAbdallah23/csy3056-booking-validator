@@ -19,8 +19,12 @@ from .validator import Reason, ValidationResult, validate_booking
 _SAFE_ID = re.compile(r"[A-Z]-[0-9]{1,8}")
 
 
-def _id_for_log(raw):
-    """Only log the booking ID if it is in the expected format."""
+def safe_request_id(raw):
+    """Return the booking ID if it is in the expected format, otherwise "unknown".
+
+    Used anywhere a request ID is written out (logs, CLI table) so a crafted
+    ID can never inject extra lines.
+    """
     if isinstance(raw, dict):
         value = raw.get("booking_id")
         if isinstance(value, str) and _SAFE_ID.fullmatch(value):
@@ -43,7 +47,7 @@ class BookingSchedule:
     def submit(self, raw):
         """Validate one booking request and store it if it is accepted."""
         started = time.perf_counter()
-        request_id = _id_for_log(raw)
+        request_id = safe_request_id(raw)
         booking = None
         try:
             result, booking = validate_booking(raw, self._bookings, self.rules, self.clock())

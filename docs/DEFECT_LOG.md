@@ -9,6 +9,7 @@ smallest justified fix and re-run everything.
 | DEF-001 | Manual run of the CLI | Fixed | `test_def001_messages_show_readable_durations` |
 | DEF-002 | Running the test suite inside the Docker image | Fixed | Container Smoke Test stage (runs pytest in the image every build) |
 | DEF-003 | First Jenkins build (main #1) | Fixed | Every Jenkins build compiles the Jenkinsfile first |
+| DEF-004 | Code review, confirmed by Jenkins (fix/cli-output-booking-id #1) | Fixed | `test_crafted_booking_id_cannot_add_fake_lines_to_output` |
 
 ---
 
@@ -117,3 +118,44 @@ application code changed.
 **Lesson:** start diagnosis at the first error and identify which layer it is
 in (Lecture 4: source, agent, application or pipeline). Here the app and tests
 were fine - the delivery definition was wrong.
+
+---
+
+## DEF-004 - Crafted booking ID could add fake rows to the CLI output
+
+**Found:** reviewing `src/cli.py`. The decision table printed the raw
+`booking_id` from the request, while the logs already used a checked ID. A
+booking ID containing a newline could therefore print an extra line that looks
+like a real result:
+
+```
+B-1        REJECTED  INVALID_INPUT  ...
+B-9999     ACCEPTED  ...            <- never actually accepted
+```
+
+Reception staff read this output and it could be saved or parsed by another
+script, so a fake "ACCEPTED" row is misleading.
+
+**Reproduced with a test first (branch `fix/cli-output-booking-id`):**
+commit `2e5e548` added
+`test_crafted_booking_id_cannot_add_fake_lines_to_output` without changing
+the code. Jenkins build **fix/cli-output-booking-id #1** failed:
+
+```
+FAILED tests/integration/test_cli_system.py::test_crafted_booking_id_cannot_add_fake_lines_to_output - assert not True
+======================== 1 failed, 33 passed =========================
+Stage "Coverage Gate" skipped due to earlier failure(s)
+Stage "Package Release" skipped due to earlier failure(s)
+...
+Stage "Archive Release" skipped due to earlier failure(s)
+```
+
+The quality gate worked as intended: the failing test stopped the build at
+"Integration & Regression Tests", so no release ZIP or Docker image was made.
+
+**Fix:** renamed the schedule's ID helper to `safe_request_id()` (only returns
+IDs matching the expected format, otherwise `unknown`) and used it for the CLI
+table as well as the logs. One function now covers every place an ID is
+printed.
+
+**Prevention:** the new test stays in the suite as a regression test.
