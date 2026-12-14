@@ -81,7 +81,9 @@ pipeline {
                 runCmd "${env.VENV_PY} --version"
                 script {
                     env.APP_VERSION = capture("${env.VENV_PY} -c \"from src.version import APP_VERSION; print(APP_VERSION)\"")
-                    env.IMAGE_TAG = "${env.APP_VERSION}-b${env.BUILD_NUMBER}"
+                    // tag by commit, not build number - every branch has its own build #1, #2...
+                    // so build-number tags got overwritten by other branches (DEF-005)
+                    env.IMAGE_TAG = "${env.APP_VERSION}-${env.SHORT_COMMIT}"
                 }
                 echo "App version ${env.APP_VERSION}, image will be ${env.IMAGE_NAME}:${env.IMAGE_TAG}"
             }
@@ -148,7 +150,13 @@ pipeline {
 
         stage('Docker Build') {
             steps {
-                runCmd "docker build --build-arg APP_VERSION=${env.APP_VERSION} --build-arg GIT_COMMIT=${env.GIT_COMMIT} -t ${env.IMAGE_NAME}:${env.IMAGE_TAG} -t ${env.IMAGE_NAME}:latest ."
+                runCmd "docker build --build-arg APP_VERSION=${env.APP_VERSION} --build-arg GIT_COMMIT=${env.GIT_COMMIT} -t ${env.IMAGE_NAME}:${env.IMAGE_TAG} ."
+                script {
+                    // only main should move 'latest', feature branches shouldn't
+                    if (env.BRANCH_NAME == 'main') {
+                        runCmd "docker tag ${env.IMAGE_NAME}:${env.IMAGE_TAG} ${env.IMAGE_NAME}:latest"
+                    }
+                }
                 runCmd "docker image ls ${env.IMAGE_NAME}"
             }
         }
