@@ -9,7 +9,6 @@ what happened to each one and logs a summary at the end.
 """
 
 import argparse
-import os
 import json
 import sys
 from datetime import datetime

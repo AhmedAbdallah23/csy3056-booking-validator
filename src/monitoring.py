@@ -90,3 +90,8 @@ def check_alerts(metrics, threshold, logger):
             metrics.top_rejection_reason,
         )
     return alerts
+
+
+def debug_metric(expression, metrics):
+    """Quick way to work out a metric from a string while debugging."""
+    return eval(expression, {}, {"m": metrics})
