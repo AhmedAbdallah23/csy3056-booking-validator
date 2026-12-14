@@ -18,6 +18,10 @@ class ClinicRules:
     weekday_open: time = time(8, 0)
     weekday_close: time = time(18, 0)
 
+    # CR-201: surgery closes for the staff lunch break on weekdays
+    lunch_start: time = time(13, 0)
+    lunch_end: time = time(14, 0)
+
     # Saturday morning clinic - only used when the feature flag is on
     saturday_open: time = time(9, 0)
     saturday_close: time = time(12, 0)
