@@ -11,6 +11,7 @@ smallest justified fix and re-run everything.
 | DEF-003 | First Jenkins build (main #1) | Fixed | Every Jenkins build compiles the Jenkinsfile first |
 | DEF-004 | Code review, confirmed by Jenkins (fix/cli-output-booking-id #1) | Fixed | `test_crafted_booking_id_cannot_add_fake_lines_to_output` |
 | DEF-005 | Noticed in Jenkins build descriptions, checked with docker inspect | Fixed | Image tag now includes the commit, `latest` only moves on main |
+| DEF-006 | Jenkins build causes on main #4 and #5 | Fixed | Each push should now give exactly one build per branch |
 
 ---
 
@@ -197,3 +198,28 @@ showed up by reading the build descriptions properly.
 
 The release ZIP names still use the build number but that's fine, Jenkins keeps
 artifacts per build so they can't overwrite each other.
+
+---
+
+## DEF-006 - Every push to main was being built twice
+
+**Found:** after merging PR #2, `main` got two builds (#4 and #5) about a
+minute apart for the same commit `c69eb0a`. Checked the build causes in Jenkins:
+
+```
+main #4  c69eb0a  "Started by an SCM change"   (pollSCM in the Jenkinsfile)
+main #5  c69eb0a  "Branch indexing"            (the multibranch scan)
+```
+
+`main #3` even listed both causes.
+
+**Cause:** I'd kept the `pollSCM('H/2 * * * *')` trigger from practical 4 (that
+was for a normal pipeline job). The multibranch job already scans GitHub every
+minute and starts builds by itself, so two different things were both reacting
+to the same push. Nothing broke, but it wasted a couple of minutes of executor
+time per push and made the build history confusing. With the old build-number
+image tags it would also have made two different tags for the same code.
+
+**Fix (branch `fix/duplicate-builds`):** took the `triggers { pollSCM }` block
+out of the Jenkinsfile and left a comment saying why. The multibranch scan is
+now the only trigger. README updated.

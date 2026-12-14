@@ -164,7 +164,8 @@ script path `Jenkinsfile`. Jenkins needs Python, Git and Docker on its PATH.
 | 13 | Promote to Staging | Optional (`PROMOTE_TO_STAGING`): manual approval, then the same image is tagged `:staging` | input step, tags |
 
 Any failure stops the pipeline at that stage, so a failing test means no ZIP
-and no image. Jenkins also polls GitHub every ~2 minutes for new commits.
+and no image. The multibranch job scans GitHub every minute, so a push to any
+branch starts a build of that branch on its own.
 
 ## Release and rollback
 
