@@ -1,54 +1,58 @@
-# Defect and investigation log
+# Defect log
 
-Same approach as the Week 1 practical: write down what was expected, what
-actually happened and the evidence *before* changing anything, then make the
-smallest justified fix and re-run everything.
+Every bug I hit while building and delivering this, written up the way we did
+the week 1 practical: what I expected, what actually happened, the evidence,
+and only then the fix. After each fix I re-ran everything.
 
-| ID | Found by | Status | Regression test |
-|----|----------|--------|-----------------|
-| DEF-001 | Manual run of the CLI | Fixed | `test_def001_messages_show_readable_durations` |
-| DEF-002 | Running the test suite inside the Docker image | Fixed | Container Smoke Test stage (runs pytest in the image every build) |
-| DEF-003 | First Jenkins build (main #1) | Fixed | Every Jenkins build compiles the Jenkinsfile first |
-| DEF-004 | Code review, confirmed by Jenkins (fix/cli-output-booking-id #1) | Fixed | `test_crafted_booking_id_cannot_add_fake_lines_to_output` |
-| DEF-005 | Noticed in Jenkins build descriptions, checked with docker inspect | Fixed | Image tag now includes the commit, `latest` only moves on main |
-| DEF-006 | Jenkins build causes on main #4 and #5 | Fixed | Each push should now give exactly one build per branch |
+| ID | How I found it | Status | What stops it coming back |
+|----|----------------|--------|---------------------------|
+| DEF-001 | Running the CLI by hand | Fixed | `test_def001_messages_show_readable_durations` |
+| DEF-002 | Running the tests inside the Docker image | Fixed | Container Smoke Test stage runs pytest in the image every build |
+| DEF-003 | First ever Jenkins build (main #1) | Fixed | Jenkins compiles the Jenkinsfile on every build |
+| DEF-004 | Reading through cli.py, then proved with a test in Jenkins | Fixed | `test_crafted_booking_id_cannot_add_fake_lines_to_output` |
+| DEF-005 | Spotted in the Jenkins build descriptions, checked with docker inspect | Fixed | Image tag includes the commit, `latest` only moves on main |
+| DEF-006 | Jenkins build causes on main #4 and #5 | Fixed | One build per push now |
 
 ---
 
-## DEF-001 - Rejection messages showed raw time values
+## DEF-001 - Messages showed times like "2:00:00"
 
-**Found:** running the sample requests through the CLI after adding the
-booking schedule (`python -m src.cli --input data/sample_requests.json --now 2027-01-11T08:00`).
+**How I found it:** after adding the booking schedule I ran the sample
+requests through the CLI:
 
-**Expected:** a patient-facing message such as
+```
+python -m src.cli --input data/sample_requests.json --now 2027-01-11T08:00
+```
+
+**What I expected:** something a patient would understand, like
 "Appointments must be booked at least 2 hours in advance".
 
-**Actual:**
+**What I got:**
 
 ```
 B-1006  REJECTED  INSUFFICIENT_NOTICE  Appointments must be booked at least 2:00:00 in advance
 B-1009  REJECTED  TOO_LONG             Appointments can be at most 1:00:00 long
 ```
 
-**Cause:** the messages put the `timedelta` rule values straight into an
-f-string, so Python printed them as `H:MM:SS`. The logic was right; the
-wording that a receptionist or patient would see was not. None of the unit
-tests checked the message text, so nothing failed.
+**Why:** I'd put the `timedelta` values from the rules straight into an
+f-string, so Python printed them as H:MM:SS. The rule logic was fine, it was
+just the wording. None of my unit tests checked the message text so nothing
+failed - they only checked the reason code.
 
-**Fix:** added `describe()` in `src/validator.py` to turn a duration into
-"2 hours" / "60 minutes" / "10 minutes" and used it in the three messages.
+**Fix:** added a small `describe()` function in `src/validator.py` that turns
+a duration into "2 hours" / "60 minutes" / "10 minutes", and used it in the
+three messages.
 
-**Prevention:** added a regression test that checks the wording of all three
-messages and that `:00:00` never appears. Lesson: a passing suite only proves
-what the assertions check - the unit tests checked the reason code but not
-the message.
+**Stopping it coming back:** added a regression test that checks all three
+messages and makes sure `:00:00` never shows up. Main thing I learnt: passing
+tests only prove what the asserts actually check.
 
 ---
 
-## DEF-002 - Tests passed locally but 4 failed inside the container
+## DEF-002 - Tests passed on my laptop but 4 failed in the container
 
-**Found:** after adding the Dockerfile, building the image and running the
-suite inside it:
+**How I found it:** once the Dockerfile was done I built the image and ran the
+tests inside it:
 
 ```
 docker build -t clinicslot:1.0.0-blocal .
@@ -58,7 +62,7 @@ FAILED tests/integration/test_release_scripts.py::test_verify_main_exit_codes
 4 failed, 122 passed
 ```
 
-On the laptop the same command gave 126 passed.
+Same tests on my laptop: 126 passed.
 
 **Evidence:**
 
@@ -66,39 +70,39 @@ On the laptop the same command gave 126 passed.
 E   FileNotFoundError: [Errno 2] No such file or directory: '/app/README.md'
 ```
 
-`docker run --rm clinicslot:1.0.0-blocal ls` showed the image only contains
+`docker run --rm clinicslot:1.0.0-blocal ls` showed the image only had
 `data pyproject.toml requirements.txt scripts src tests` - no README.md or
-Dockerfile.
+Dockerfile in there.
 
-**Cause:** the release-packaging tests build a release ZIP, which needs the
-whole repository (README, Dockerfile). The Dockerfile copied `scripts/` and all
-of `tests/` into the image, but not those files. Classic "works on my
-machine": same code, different environment.
+**Why:** the release packaging tests build a release ZIP, and that needs the
+whole repo (README, Dockerfile). I'd copied `scripts/` and all of `tests/` into
+the image but not those files. Basically the "works on my machine" thing from
+week 3 - same code, different environment.
 
-**Options considered:**
-1. Copy README.md and Dockerfile into the image too - makes the tests pass,
-   but ships build files the running service never uses.
-2. Keep release tooling out of the runtime image - the packaging scripts run on
-   the Jenkins agent (Package Release / Verify Release stages), so their tests
-   belong there as well.
+**Options I thought about:**
+1. Copy README.md and the Dockerfile into the image as well. Tests would pass,
+   but the running service would be carrying build files it never uses.
+2. Keep the release tooling out of the image. The packaging scripts only run on
+   the Jenkins agent (Package Release / Verify Release stages) so their tests
+   should run there too.
 
-**Fix:** option 2. Removed `COPY scripts` from the Dockerfile and added
-`scripts` and `tests/integration/test_release_scripts.py` to `.dockerignore`.
-The image now contains the component and the tests for the component.
+**Fix:** went with option 2. Took `COPY scripts` out of the Dockerfile and
+added `scripts` and `tests/integration/test_release_scripts.py` to
+`.dockerignore`. Now the image has the component and the tests for the
+component, nothing else.
 
-**Prevention:** the Container Smoke Test stage runs `python -m pytest` inside
-the freshly built image on every build, so a mismatch between the image and
-the repo fails the pipeline before anything is archived.
+**Stopping it coming back:** the Container Smoke Test stage runs
+`python -m pytest` inside the new image on every build, so if the image and the
+repo ever get out of step the build fails before anything is archived.
 
 ---
 
-## DEF-003 - First Jenkins build failed before any stage ran
+## DEF-003 - First Jenkins build failed before any stage even ran
 
-**Found:** Jenkins build `main #1`, the first run of the pipeline on the local
-Jenkins server. The build went straight to FAILURE with no stages in the
-Stage View.
+**How I found it:** the very first build on my Jenkins (`main #1`) went
+straight to FAILURE and the stage view was empty.
 
-**Evidence (console output):**
+**Console output:**
 
 ```
 Obtained Jenkinsfile from a095b23cc04a04b103e9705662448dd78b692e45
@@ -107,41 +111,41 @@ WorkflowScript: 79: Step does not take a single required parameter - use named p
                    run "${env.PYTHON} -m venv .venv"
 ```
 
-**Cause:** a pipeline fault, not an application fault. The Jenkinsfile defined
-a helper function called `run` (to switch between `bat` and `sh`), but `run`
-is already the name of a Jenkins pipeline step on this server. Declarative
-Pipeline resolved `run "..."` to that step instead of the helper, so the
-script failed to compile and no stage executed. It could not be caught
-locally because nothing outside Jenkins compiles a Jenkinsfile.
+**Why:** this was my pipeline's fault, not the app's. I'd written a helper
+function called `run` (to pick `bat` on Windows or `sh` on Linux), but `run` is
+already the name of a Jenkins step on my server. Jenkins used its own `run`
+step instead of mine, so the Jenkinsfile didn't compile and nothing ran. I
+couldn't have caught this locally because nothing apart from Jenkins compiles
+a Jenkinsfile.
 
-**Fix:** renamed the helper to `runCmd` and updated every call. No
-application code changed.
+**Fix:** renamed my helper to `runCmd` and changed every call. No app code
+touched.
 
-**Lesson:** start diagnosis at the first error and identify which layer it is
-in (Lecture 4: source, agent, application or pipeline). Here the app and tests
-were fine - the delivery definition was wrong.
+**What I took from it:** like lecture 4 says, start at the first error and work
+out which layer it's in (source, agent, application or pipeline). Here the app
+and tests were fine, it was the delivery setup that was wrong.
 
 ---
 
-## DEF-004 - Crafted booking ID could add fake rows to the CLI output
+## DEF-004 - A booking ID could add fake lines to the CLI output
 
-**Found:** reviewing `src/cli.py`. The decision table printed the raw
-`booking_id` from the request, while the logs already used a checked ID. A
-booking ID containing a newline could therefore print an extra line that looks
-like a real result:
+**How I found it:** reading back through `src/cli.py`. The results table
+printed the raw `booking_id` straight from the request, even though the logs
+were already using a checked version. So a booking ID with a newline in it
+could print an extra line that looks like a real result:
 
 ```
 B-1        REJECTED  INVALID_INPUT  ...
 B-9999     ACCEPTED  ...            <- never actually accepted
 ```
 
-Reception staff read this output and it could be saved or parsed by another
-script, so a fake "ACCEPTED" row is misleading.
+Reception staff would read this output, and it could get saved or read by
+another script, so a fake "ACCEPTED" line is a real problem.
 
-**Reproduced with a test first (branch `fix/cli-output-booking-id`):**
-commit `2e5e548` added
-`test_crafted_booking_id_cannot_add_fake_lines_to_output` without changing
-the code. Jenkins build **fix/cli-output-booking-id #1** failed:
+**Proved it with a test first** (branch `fix/cli-output-booking-id`): commit
+`2e5e548` only added
+`test_crafted_booking_id_cannot_add_fake_lines_to_output`, no code changes.
+Jenkins build 1 on that branch failed:
 
 ```
 FAILED tests/integration/test_cli_system.py::test_crafted_booking_id_cannot_add_fake_lines_to_output - assert not True
@@ -152,26 +156,26 @@ Stage "Package Release" skipped due to earlier failure(s)
 Stage "Archive Release" skipped due to earlier failure(s)
 ```
 
-The quality gate worked as intended: the failing test stopped the build at
-"Integration & Regression Tests", so no release ZIP or Docker image was made.
+Good to see the pipeline do its job here - the failing test stopped the build
+at Integration & Regression Tests so no ZIP or Docker image got made.
 
-**Fix:** renamed the schedule's ID helper to `safe_request_id()` (only returns
-IDs matching the expected format, otherwise `unknown`) and used it for the CLI
-table as well as the logs. One function now covers every place an ID is
-printed.
+**Fix:** renamed the ID helper in the schedule to `safe_request_id()` (it only
+gives back IDs in the right format, otherwise "unknown") and used it in the CLI
+table too. So there's one function for anywhere an ID gets printed. Build 2 on
+the branch went green, 127/127.
 
-**Prevention:** the new test stays in the suite as a regression test.
+**Stopping it coming back:** the test stays in the suite.
 
 ---
 
 ## DEF-005 - Docker image tags got overwritten by other branches
 
-**Found:** after the lunch-break branch built, its Jenkins build #2 description
-said `clinicslot:1.0.0-b2`. But `main` build #2 had already made an image called
-`clinicslot:1.0.0-b2`. Each branch in the multibranch job counts its builds from
-1, so two branches can end up with the same build number.
+**How I found it:** after the lunch-break branch built, its build 2
+description said `clinicslot:1.0.0-b2`. But main's build 2 had already made an
+image called `clinicslot:1.0.0-b2`. Each branch in the multibranch job counts
+its builds from 1, so two branches can easily end up with the same number.
 
-**Checked it with Docker:**
+**Checked it with docker:**
 
 ```
 > docker image inspect clinicslot:1.0.0-b2   (revision label)
@@ -180,31 +184,31 @@ a0f6fb6...   <- lunch-break branch, not main's c94996a
 ece5eb2...   <- lunch-break branch, not main's d41c3a0
 ```
 
-Full output saved in the evidence folder (24-DEF-005-image-tags-overwritten.txt).
+Full output is in the evidence folder (24-DEF-005-image-tags-overwritten.txt).
 `latest` had moved to the feature branch image as well.
 
-**Why it matters:** the whole point of the tag is to know exactly what code is
-running and to be able to roll back to it (lecture 6 and 8). If I'd rolled back
-to "1.0.0-b2" thinking it was the tested main build, I'd actually have got
-unreviewed feature branch code. Nothing failed, every build was green - it only
-showed up by reading the build descriptions properly.
+**Why it matters:** the whole point of the tag is knowing exactly what code is
+running so you can roll back to it (lectures 6 and 8). If I'd rolled back to
+"1.0.0-b2" thinking it was the tested main build, I'd actually have got
+unreviewed feature branch code. Nothing failed and every build was green - I
+only noticed by actually reading the build descriptions.
 
 **Fix (branch `fix/image-tag-per-commit`):**
 - image tag is now `<version>-<short commit>`, e.g. `clinicslot:1.0.0-c69eb0a`.
   A commit hash can't clash between branches, and building the same commit
   again just gives the same tag
-- `latest` is only moved when the branch is `main`
+- `latest` only moves when the branch is `main`
 - README updated to match
 
-The release ZIP names still use the build number but that's fine, Jenkins keeps
-artifacts per build so they can't overwrite each other.
+The release ZIP names still use the build number but that's fine, Jenkins
+keeps artifacts per build so they can't overwrite each other.
 
 ---
 
-## DEF-006 - Every push to main was being built twice
+## DEF-006 - Every push to main was getting built twice
 
-**Found:** after merging PR #2, `main` got two builds (#4 and #5) about a
-minute apart for the same commit `c69eb0a`. Checked the build causes in Jenkins:
+**How I found it:** after merging PR 2, main got two builds (#4 and #5) about
+a minute apart for the same commit `c69eb0a`. Checked why in Jenkins:
 
 ```
 main #4  c69eb0a  "Started by an SCM change"   (pollSCM in the Jenkinsfile)
@@ -213,13 +217,28 @@ main #5  c69eb0a  "Branch indexing"            (the multibranch scan)
 
 `main #3` even listed both causes.
 
-**Cause:** I'd kept the `pollSCM('H/2 * * * *')` trigger from practical 4 (that
-was for a normal pipeline job). The multibranch job already scans GitHub every
-minute and starts builds by itself, so two different things were both reacting
-to the same push. Nothing broke, but it wasted a couple of minutes of executor
-time per push and made the build history confusing. With the old build-number
-image tags it would also have made two different tags for the same code.
+**Why:** I'd kept the `pollSCM('H/2 * * * *')` trigger from practical 4, but
+that was for a normal pipeline job. The multibranch job already scans GitHub
+every minute and starts builds itself, so two things were reacting to the same
+push. Nothing broke, but it wasted a couple of minutes of executor time each
+push and made the build history confusing. With the old build-number tags it
+would've made two different tags for the same code too.
 
 **Fix (branch `fix/duplicate-builds`):** took the `triggers { pollSCM }` block
 out of the Jenkinsfile and left a comment saying why. The multibranch scan is
-now the only trigger. README updated.
+the only trigger now. README updated. After merging, main build 8 was the only
+build for its commit, so it worked.
+
+---
+
+## Not a bug - CR-201 red build (TDD)
+
+For the lunch-break change (CR-201) I wrote the tests first on purpose, like
+the week 5 practical, so the first build was meant to fail:
+
+- `e16f70b` tests only: build 1 on `feature/lunch-break-closure` failed at Unit
+  Tests, 9 failed / 96 passed, everything after it skipped
+- `a0f6fb6` the rule itself: build 2 green, 139/139
+
+That's an unmet requirement showing up in CI before the code exists, rather
+than a defect, so it isn't numbered above.
