@@ -30,6 +30,7 @@ scope; the focus is on testing, automation and a repeatable delivery process.
 | Slots | Start and end on a 5 minute boundary | `MISALIGNED_SLOT` |
 | Opening days | Mon-Fri; Saturday only if the feature flag is on; Sunday closed | `CLINIC_CLOSED` |
 | Opening hours | Mon-Fri 08:00-18:00, Saturday 09:00-12:00 | `OUTSIDE_HOURS` |
+| Lunch closure (CR-201) | No appointment may overlap 13:00-14:00 on weekdays; ending at 13:00 or starting at 14:00 is fine | `LUNCH_BREAK` |
 | Notice | At least 2 hours ahead, at most 90 days ahead | `INSUFFICIENT_NOTICE` / `TOO_FAR_AHEAD` |
 | Clinician clash | Clinician can't have overlapping appointments (back-to-back is fine) | `CLINICIAN_CONFLICT` |
 | Patient clash | Patient can't be in two appointments at once | `PATIENT_CONFLICT` |
