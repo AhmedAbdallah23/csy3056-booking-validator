@@ -51,7 +51,7 @@ pipeline {
     environment {
         PYTHON = 'python'
         IMAGE_NAME = 'clinicslot'
-        COVERAGE_MIN = '90'
+        COVERAGE_MIN = '100'
     }
 
     stages {
