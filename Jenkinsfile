@@ -1,11 +1,10 @@
 // ClinicSlot CI/CD pipeline
 //
-// Stage order: cheapest and fastest checks first (lint, security scan, unit
-// tests) so a bad change fails early. Nothing is packaged, containerised or
-// archived unless every gate before it has passed - a failed stage stops the
-// pipeline and the later stages show as skipped in Stage View.
+// The quick checks go first (lint, security scan, unit tests) so a bad change
+// fails fast. Nothing gets packaged, put in a docker image or archived unless
+// everything before it passed - if a stage fails the rest show as skipped.
 //
-// Written for a Windows Jenkins agent (bat) but also works on Linux (sh).
+// I'm running Jenkins on Windows so it uses bat, but it falls back to sh on Linux.
 
 def runCmd(String command) {
     if (isUnix()) {
@@ -95,8 +94,8 @@ pipeline {
 
         stage('Security Scan') {
             steps {
-                // Full report kept for the build record, then the actual gate:
-                // any medium/high severity finding fails the build (Practical 11)
+                // save the full report for the build, then the real check -
+                // any medium or high finding fails the build (like practical 11)
                 runCmd "${env.VENV_PY} -m bandit -r src scripts -f json -o reports/bandit.json --exit-zero -q"
                 runCmd "${env.VENV_PY} -m bandit -r src scripts -ll"
             }
@@ -126,8 +125,8 @@ pipeline {
 
         stage('Coverage Gate') {
             steps {
-                // Tests observe, the gate decides: passing tests with too little
-                // coverage still blocks the release
+                // even if every test passed, not enough coverage still blocks
+                // the release (lecture 5 - tests observe, gates decide)
                 runCmd "${env.VENV_PY} -m coverage xml -o reports/coverage.xml"
                 runCmd "${env.VENV_PY} -m coverage html -d reports/coverage-html"
                 runCmd "${env.VENV_PY} -m coverage report --fail-under=${env.COVERAGE_MIN}"
@@ -163,9 +162,9 @@ pipeline {
             steps {
                 script {
                     def container = "clinicslot-smoke-${env.BUILD_NUMBER}"
-                    // 1) the image can reproduce the test results on its own
+                    // 1) run the tests inside the image to check it works on its own
                     runCmd "docker run --rm ${env.IMAGE_NAME}:${env.IMAGE_TAG} python -m pytest -q"
-                    // 2) the default command runs; keep the container so its logs can be read
+                    // 2) run the normal command, keep the container so I can grab its logs
                     runIgnoringErrors "docker rm -f ${container}"
                     runCmd "docker run --name ${container} ${env.IMAGE_NAME}:${env.IMAGE_TAG}"
                     runCmd "docker logs ${container} > reports/container-run.log 2>&1"
@@ -195,10 +194,10 @@ pipeline {
             steps {
                 input message: "Promote ${env.IMAGE_NAME}:${env.IMAGE_TAG} to STAGING?", ok: 'Promote'
                 script {
-                    // Keep whatever was in staging so it can be rolled back to
+                    // keep whatever was in staging before, so I can roll back to it
                     runIgnoringErrors "docker tag ${env.IMAGE_NAME}:staging ${env.IMAGE_NAME}:staging-previous"
                 }
-                // Same tested image, staging configuration (build once, promote)
+                // same image that passed, just staging settings (build once, promote)
                 runCmd "docker tag ${env.IMAGE_NAME}:${env.IMAGE_TAG} ${env.IMAGE_NAME}:staging"
                 runCmd "docker run --rm -e CLINIC_ENV=staging -e FEATURE_SATURDAY_CLINIC=true ${env.IMAGE_NAME}:staging"
             }
