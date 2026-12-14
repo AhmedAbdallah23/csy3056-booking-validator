@@ -30,6 +30,7 @@ class Reason(str, Enum):
     MISALIGNED_SLOT = "MISALIGNED_SLOT"
     CLINIC_CLOSED = "CLINIC_CLOSED"
     OUTSIDE_HOURS = "OUTSIDE_HOURS"
+    LUNCH_BREAK = "LUNCH_BREAK"
     INSUFFICIENT_NOTICE = "INSUFFICIENT_NOTICE"
     TOO_FAR_AHEAD = "TOO_FAR_AHEAD"
     CLINICIAN_CONFLICT = "CLINICIAN_CONFLICT"
@@ -187,6 +188,17 @@ def _check_times(booking, rules):
             Reason.OUTSIDE_HOURS,
             f"Appointment must be between {opens:%H:%M} and {closes:%H:%M}",
         )
+
+    # CR-201: weekday lunch closure (the Saturday clinic finishes before lunch)
+    if start.weekday() < _SATURDAY:
+        lunch_start = datetime.combine(start.date(), rules.lunch_start)
+        lunch_end = datetime.combine(start.date(), rules.lunch_end)
+        if overlaps(start, end, lunch_start, lunch_end):
+            return ValidationResult.reject(
+                Reason.LUNCH_BREAK,
+                f"The surgery is closed for lunch "
+                f"{rules.lunch_start:%H:%M}-{rules.lunch_end:%H:%M}",
+            )
     return None
 
 
