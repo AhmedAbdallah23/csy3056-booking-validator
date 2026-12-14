@@ -41,10 +41,8 @@ pipeline {
         timeout(time: 30, unit: 'MINUTES')
     }
 
-    triggers {
-        // Check GitHub for new commits roughly every 2 minutes (Practical 4 H1)
-        pollSCM('H/2 * * * *')
-    }
+    // No pollSCM trigger here. The multibranch job already scans GitHub every
+    // minute and starts builds itself - having both built every push twice (DEF-006)
 
     parameters {
         booleanParam(name: 'PROMOTE_TO_STAGING', defaultValue: false,
