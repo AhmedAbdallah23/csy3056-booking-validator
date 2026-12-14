@@ -50,6 +50,10 @@ def release_files(root):
 def build_release(root=ROOT, out_dir=None, build_number="local", commit="unknown"):
     out_dir = Path(out_dir) if out_dir else root / "dist"
     out_dir.mkdir(parents=True, exist_ok=True)
+    # Jenkins reuses the workspace, so clear out ZIPs from older builds first -
+    # otherwise every build archives all the old ones too (DEF-007)
+    for old_zip in out_dir.glob(f"{APP_NAME}-*.zip"):
+        old_zip.unlink()
 
     info = build_info(build_number, commit)
     (out_dir / "build-info.txt").write_text(info, encoding="utf-8")

@@ -12,6 +12,7 @@ and only then the fix. After each fix I re-ran everything.
 | DEF-004 | Reading through cli.py, then proved with a test in Jenkins | Fixed | `test_crafted_booking_id_cannot_add_fake_lines_to_output` |
 | DEF-005 | Spotted in the Jenkins build descriptions, checked with docker inspect | Fixed | Image tag includes the commit, `latest` only moves on main |
 | DEF-006 | Jenkins build causes on main #4 and #5 | Fixed | One build per push now |
+| DEF-007 | Jenkins fingerprints page for main #9 | Fixed | Packaging clears old ZIPs first |
 
 ---
 
@@ -228,6 +229,30 @@ would've made two different tags for the same code too.
 out of the Jenkinsfile and left a comment saying why. The multibranch scan is
 the only trigger now. README updated. After merging, main build 8 was the only
 build for its commit, so it worked.
+
+---
+
+## DEF-007 - Every build was archiving all the old release ZIPs
+
+**How I found it:** looking at the fingerprints page for `main #9` while
+taking screenshots. It listed `clinicslot-1.0.0-build2.zip` all the way up to
+`build9.zip` - so build 9 had archived every release ZIP since build 2, not
+just its own. Looking back, the artifacts for `main #3` already had both
+`build2.zip` and `build3.zip` in them.
+
+**Why:** Jenkins keeps the workspace between builds on the same branch, and
+nothing ever cleared out `dist/`. So the old ZIPs just piled up, and the
+Archive Release stage (`dist/*.zip`) picked all of them up every time.
+
+**Why it matters:** if someone opened a build's artifacts to grab "the
+release", there'd be a whole list of ZIPs and they could easily take the
+wrong version. It also means the archive keeps growing for no reason.
+
+**Fix (branch `fix/stale-release-zips`):** `scripts/build_release.py` now
+deletes any old `clinicslot-*.zip` in the output folder before it builds the
+new one. Checked it locally by putting two fake old ZIPs in `dist/` first -
+after running the script only the new ZIP was left, and the release check
+still passed.
 
 ---
 
