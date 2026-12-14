@@ -1,9 +1,8 @@
-"""Logging and simple metrics for the booking service.
+"""Logging and basic metrics.
 
-Logs use a key=value format so they are easy to search (e.g. with findstr,
-grep, or a log tool like Splunk/CloudWatch later on). Patient references
-and free-text notes are deliberately never logged - only the booking ID,
-clinician and times are needed to investigate a problem.
+Logs are key=value so they're easy to search with findstr/grep (or a log tool
+like CloudWatch later). Patient refs and notes are never logged on purpose -
+the booking ID, clinician and time are enough to look into a problem.
 """
 
 import logging

@@ -1,11 +1,11 @@
-"""BookingSchedule - the part of the system that holds accepted appointments.
+"""BookingSchedule keeps the accepted appointments.
 
-It joins the validator, logging and metrics together:
-request -> validate against current bookings -> store if accepted -> log + count.
+Flow is: request -> check it against the current bookings -> save it if it's
+accepted -> log it and count it.
 
-Reliability choice: if anything unexpected goes wrong while checking a
-request, the booking is REJECTED (fail closed). Wrongly refusing a booking
-is an inconvenience; wrongly accepting one could double-book a clinician.
+If something unexpected breaks while checking, the booking gets rejected
+(fail closed). Refusing a booking by mistake is annoying, but accepting one by
+mistake could double book a clinician.
 """
 
 import logging
