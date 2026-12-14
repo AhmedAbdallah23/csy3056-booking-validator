@@ -242,3 +242,28 @@ the week 5 practical, so the first build was meant to fail:
 
 That's an unmet requirement showing up in CI before the code exists, rather
 than a defect, so it isn't numbered above.
+
+---
+
+## Pipeline negative tests (checking each gate actually blocks)
+
+The real bugs above only made a few stages go red (compile, tests). To be sure
+every gate actually does its job, I ran negative tests on a separate branch
+(`test/pipeline-negative-tests`) - same idea as the broken Dockerfile in
+practical 3, the broken Jenkinsfile in practical 4, the syntax error test in
+the week 8 lab and the Bandit gate in practical 11. Each commit put in one
+known problem, I checked the build failed at the right stage with everything
+after it skipped, then moved on to the next one.
+
+| Build | What I put in | Stage that failed | What it shows |
+|-------|---------------|-------------------|---------------|
+| 1 | unused `import os` in cli.py | Lint | ruff catches it in seconds (F401) before any tests run |
+| 2 | `eval()` debug helper in monitoring.py | Security Scan | lint and all 139 tests pass, but Bandit flags B307 (medium) and blocks it |
+| 3 | coverage minimum raised to 100% | Coverage Gate | all 139 tests pass but 99% < 100%, so the release is still blocked |
+| 4 | Dockerfile copies `config/prod.yaml` which doesn't exist | Docker Build | build-time failure, `"/config/prod.yaml": not found`, no image made |
+| 5 | CMD runs `src.app` which doesn't exist | Container Smoke Test | image builds and 128 tests pass inside it, but the real start command fails with `No module named src.app` |
+| 6 | everything put back | none - green | |
+
+In every one of builds 1-5 nothing got archived and no image was tagged for
+release. Build 5 is the one I like most - it's exactly the lecture 3 point that
+a successful docker build doesn't mean the container actually works.

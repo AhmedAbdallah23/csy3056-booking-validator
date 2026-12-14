@@ -36,4 +36,4 @@ COPY tests ./tests
 RUN useradd --create-home --uid 10001 clinic
 USER clinic
 
-CMD ["python", "-m", "src.app", "--input", "data/sample_requests.json", "--now", "2027-01-11T08:00"]
+CMD ["python", "-m", "src.cli", "--input", "data/sample_requests.json", "--now", "2027-01-11T08:00"]
