@@ -1,12 +1,11 @@
-"""Command line entry point.
+"""Command line entry point (this is what the Docker container runs).
 
-Runs a batch of booking requests (JSON file) through the booking schedule and
-prints each decision, then logs a summary and any alerts. This is what the
-Docker container runs by default.
+Reads a JSON file of booking requests, runs them through the schedule, prints
+what happened to each one and logs a summary at the end.
 
     python -m src.cli --input data/sample_requests.json --now 2027-01-11T08:00
 
---now fixes the "current time" so the demo gives the same result every run.
+--now fixes the current time so the demo gives the same output every run.
 """
 
 import argparse

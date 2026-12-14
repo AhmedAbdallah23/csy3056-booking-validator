@@ -1,17 +1,16 @@
-"""Booking validation rules for the ClinicSlot appointment system.
+"""Booking validation rules for ClinicSlot.
 
-validate_booking() takes a raw booking request (e.g. from a web form or
-API call), the bookings that already exist and the clinic rules, and
-decides whether the appointment can be accepted.
+validate_booking() takes a booking request (e.g. from a web form), the
+bookings that already exist and the clinic rules, and works out if the
+appointment is allowed.
 
-Design notes:
-- The current time is passed in as `now` rather than read from the system
-  clock. This keeps the tests deterministic (no flaky tests that depend on
-  when they are run).
-- Checks run in a fixed order and stop at the first problem, so every
-  rejection has exactly one clear reason code.
-- Appointment times are treated as half-open intervals [start, end), so a
-  09:00-09:15 appointment does NOT clash with one starting at 09:15.
+Few things worth knowing:
+- `now` gets passed in instead of reading the clock, so the tests always
+  give the same result whatever time they run
+- the checks run in a set order and stop at the first problem, so every
+  rejection has one reason code
+- times are treated as [start, end), so 09:00-09:15 doesn't clash with a
+  booking that starts at 09:15
 """
 
 import re
