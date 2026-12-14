@@ -158,7 +158,7 @@ script path `Jenkinsfile`. Jenkins needs Python, Git and Docker on its PATH.
 | 7 | Coverage Gate | Fails if branch+line coverage is under 90% | `coverage.xml`, HTML report |
 | 8 | Package Release | Versioned ZIP + `build-info.txt` (version, build, commit, time) | `dist/` |
 | 9 | Verify Release | Checks required files are in the ZIP and nothing sensitive is | console |
-| 10 | Docker Build | Builds `clinicslot:<version>-b<build>` and `:latest` | `docker image ls` |
+| 10 | Docker Build | Builds `clinicslot:<version>-<commit>` (and moves `:latest` on main only) | `docker image ls` |
 | 11 | Container Smoke Test | Runs the tests inside the image and the default command; saves `docker logs` | `reports/container-run.log` |
 | 12 | Archive Release | Archives the ZIP and build-info against the build | Build artifacts |
 | 13 | Promote to Staging | Optional (`PROMOTE_TO_STAGING`): manual approval, then the same image is tagged `:staging` | input step, tags |
@@ -168,13 +168,15 @@ and no image. Jenkins also polls GitHub every ~2 minutes for new commits.
 
 ## Release and rollback
 
-- Every build produces an image tag `<version>-b<build number>` that is never
-  reused, and `build-info.txt` links it to a Git commit.
+- Every image is tagged `<version>-<short commit>`, e.g. `clinicslot:1.0.0-c69eb0a`,
+  so a tag always means one exact version of the code. (It used to be the build
+  number, but each branch has its own build #1, #2... so tags got overwritten -
+  see DEF-005.) `build-info.txt` also records the commit and build number.
 - **Build once, promote the same image**: staging and prod run the image that
   passed the pipeline, only the env file changes.
 - Before promoting, the current staging image is tagged `:staging-previous`.
   **Rollback** = put that image back (`docker tag clinicslot:staging-previous clinicslot:staging`)
-  or run any earlier `clinicslot:<version>-b<N>` tag.
+  or run any earlier `clinicslot:<version>-<commit>` tag.
 - New behaviour such as the Saturday clinic goes out behind a feature flag, so
   it can be switched off without a redeploy.
 

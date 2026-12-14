@@ -10,6 +10,7 @@ smallest justified fix and re-run everything.
 | DEF-002 | Running the test suite inside the Docker image | Fixed | Container Smoke Test stage (runs pytest in the image every build) |
 | DEF-003 | First Jenkins build (main #1) | Fixed | Every Jenkins build compiles the Jenkinsfile first |
 | DEF-004 | Code review, confirmed by Jenkins (fix/cli-output-booking-id #1) | Fixed | `test_crafted_booking_id_cannot_add_fake_lines_to_output` |
+| DEF-005 | Noticed in Jenkins build descriptions, checked with docker inspect | Fixed | Image tag now includes the commit, `latest` only moves on main |
 
 ---
 
@@ -159,3 +160,40 @@ table as well as the logs. One function now covers every place an ID is
 printed.
 
 **Prevention:** the new test stays in the suite as a regression test.
+
+---
+
+## DEF-005 - Docker image tags got overwritten by other branches
+
+**Found:** after the lunch-break branch built, its Jenkins build #2 description
+said `clinicslot:1.0.0-b2`. But `main` build #2 had already made an image called
+`clinicslot:1.0.0-b2`. Each branch in the multibranch job counts its builds from
+1, so two branches can end up with the same build number.
+
+**Checked it with Docker:**
+
+```
+> docker image inspect clinicslot:1.0.0-b2   (revision label)
+a0f6fb6...   <- lunch-break branch, not main's c94996a
+> docker image inspect clinicslot:1.0.0-b3
+ece5eb2...   <- lunch-break branch, not main's d41c3a0
+```
+
+Full output saved in the evidence folder (24-DEF-005-image-tags-overwritten.txt).
+`latest` had moved to the feature branch image as well.
+
+**Why it matters:** the whole point of the tag is to know exactly what code is
+running and to be able to roll back to it (lecture 6 and 8). If I'd rolled back
+to "1.0.0-b2" thinking it was the tested main build, I'd actually have got
+unreviewed feature branch code. Nothing failed, every build was green - it only
+showed up by reading the build descriptions properly.
+
+**Fix (branch `fix/image-tag-per-commit`):**
+- image tag is now `<version>-<short commit>`, e.g. `clinicslot:1.0.0-c69eb0a`.
+  A commit hash can't clash between branches, and building the same commit
+  again just gives the same tag
+- `latest` is only moved when the branch is `main`
+- README updated to match
+
+The release ZIP names still use the build number but that's fine, Jenkins keeps
+artifacts per build so they can't overwrite each other.
