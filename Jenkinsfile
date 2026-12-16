@@ -212,7 +212,7 @@ pipeline {
                 }
                 // same image that passed, just staging settings (build once, promote)
                 runCmd "docker tag ${env.IMAGE_NAME}:${env.IMAGE_TAG} ${env.IMAGE_NAME}:staging"
-                runCmd "docker run --rm -e CLINIC_ENV=staging -e FEATURE_SATURDAY_CLINIC=true ${env.IMAGE_NAME}:staging"
+                runCmd "docker run --rm -e CLINIC_ENV=staging -e FEATURE_SATURDAY_CLINIC=true ${env.IMAGE_NAME}:staging python -m src.cli --input data/sample_requests.json --now 2027-01-11T08:00"
             }
         }
     }
