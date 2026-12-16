@@ -29,6 +29,7 @@ REQUIRED = [
     "src/validator.py",
     "src/schedule.py",
     "src/version.py",
+    "src/api.py",
 ]
 
 FORBIDDEN = [

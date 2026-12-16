@@ -161,18 +161,31 @@ pipeline {
         stage('Container Smoke Test') {
             steps {
                 script {
-                    def container = "clinicslot-smoke-${env.BUILD_NUMBER}"
+                    def cli = "clinicslot-cli-${env.BUILD_NUMBER}"
+                    def api = "clinicslot-api-${env.BUILD_NUMBER}"
+                    def image = "${env.IMAGE_NAME}:${env.IMAGE_TAG}"
                     // 1) run the tests inside the image to check it works on its own
-                    runCmd "docker run --rm ${env.IMAGE_NAME}:${env.IMAGE_TAG} python -m pytest -q"
-                    // 2) run the normal command, keep the container so I can grab its logs
-                    runIgnoringErrors "docker rm -f ${container}"
-                    runCmd "docker run --name ${container} ${env.IMAGE_NAME}:${env.IMAGE_TAG}"
-                    runCmd "docker logs ${container} > reports/container-run.log 2>&1"
-                    runCmd "docker rm ${container}"
+                    runCmd "docker run --rm ${image} python -m pytest -q"
+                    // 2) run the CLI demo, keep the container so I can grab its logs
+                    runIgnoringErrors "docker rm -f ${cli}"
+                    runCmd "docker run --name ${cli} ${image} python -m src.cli --input data/sample_requests.json --now 2027-01-11T08:00"
+                    runCmd "docker logs ${cli} > reports/container-run.log 2>&1"
+                    runCmd "docker rm ${cli}"
                     def logText = readFile('reports/container-run.log')
                     echo logText
                     if (!logText.contains('event=run_summary')) {
                         error('Container ran but did not log a run summary')
+                    }
+                    // 3) start the API (the image's normal command) on a random local
+                    //    port and call it like a real client would
+                    runIgnoringErrors "docker rm -f ${api}"
+                    runCmd "docker run -d --name ${api} -p 127.0.0.1::8000 ${image}"
+                    try {
+                        def port = capture("docker port ${api} 8000").readLines()[0].tokenize(':').last()
+                        runCmd "${env.VENV_PY} scripts/smoke_test_api.py http://127.0.0.1:${port}"
+                    } finally {
+                        runIgnoringErrors "docker logs ${api} > reports/api-container.log 2>&1"
+                        runIgnoringErrors "docker rm -f ${api}"
                     }
                 }
             }
