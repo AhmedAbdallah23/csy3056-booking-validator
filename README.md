@@ -16,6 +16,10 @@ the appointment is allowed or not. If this part gets it wrong, you get things
 like a double-booked doctor, a patient turning up when the surgery's closed,
 or the same booking going in twice and taking someone else's slot.
 
+It's used through a small **web API** (Flask), which is how the booking
+website and reception screens would talk to it. There's also a command line
+version that runs a batch of requests, which is handy for demos and testing.
+
 I haven't built the website, database or notifications - the brief is about
 testing, automation and delivering the software properly, so I've focused on
 that.
@@ -45,7 +49,8 @@ src/
   schedule.py       keeps the accepted bookings, logs every decision, counts metrics
   monitoring.py     logging setup, metrics and the rejection rate alert
   config.py         rule values + settings from environment variables
-  cli.py            command line entry point (what the container runs)
+  api.py            the web API (what the container runs)
+  cli.py            command line version - runs a batch of requests from a file
   version.py        release version
 tests/
   unit/             one rule at a time - normal, boundary, invalid and edge cases
@@ -54,6 +59,7 @@ tests/
 scripts/
   build_release.py  builds dist/clinicslot-<version>-build<N>.zip + build-info.txt
   verify_release.py fails if the ZIP is missing files or has stuff in it that shouldn't be there
+  smoke_test_api.py calls the API in a running container (used by Jenkins)
 infra/terraform/    makes the dev/test/staging/prod settings files (Infrastructure as Code)
 data/               made up sample booking requests (no real patient data)
 docs/               defect log
@@ -89,6 +95,26 @@ python -m src.cli --input data/sample_requests.json --now 2027-01-11T08:00 --met
 `--now` fixes the current time so you get the same output every time. Leave it
 off to use the real clock.
 
+Run the API:
+
+```bat
+python -m src.api                              :: http://127.0.0.1:8000
+```
+
+| Method | URL | What it does |
+|--------|-----|--------------|
+| POST | `/bookings` | Checks a booking (JSON body) and saves it if it's allowed |
+| GET | `/bookings?clinician=C-01` | That clinician's accepted bookings (no patient details) |
+| GET | `/health` | Is the service up - used by the Docker healthcheck and Jenkins |
+| GET | `/metrics` | Accepted/rejected counts, rejection rate and any alerts |
+
+Status codes: `201` accepted, `400` bad request, `409` clash or duplicate,
+`422` breaks a booking rule, `503` something unexpected went wrong.
+
+```bat
+curl -X POST http://127.0.0.1:8000/bookings -H "Content-Type: application/json" -d "{\"booking_id\": \"B-1\", \"patient_ref\": \"P-2001\", \"clinician_id\": \"C-01\", \"start\": \"2027-01-12T09:00\", \"end\": \"2027-01-12T09:15\"}"
+```
+
 The other checks Jenkins runs, if you want to run them yourself:
 
 ```bat
@@ -102,17 +128,20 @@ python scripts/verify_release.py
 
 ```bat
 docker build -t clinicslot:1.0.0 .
-docker run --rm clinicslot:1.0.0                          :: runs the sample requests
+docker run --rm -p 8000:8000 clinicslot:1.0.0             :: runs the API on http://127.0.0.1:8000
 docker run --rm clinicslot:1.0.0 python -m pytest -v      :: runs the tests inside the container
+docker run --rm clinicslot:1.0.0 python -m src.cli --input data/sample_requests.json --now 2027-01-11T08:00
 ```
 
 The image uses a pinned `python:3.12-slim` base, installs the dependencies
 before copying the code (so that layer gets cached), and doesn't run as root.
+It has a `HEALTHCHECK` that calls `/health`, so `docker ps` shows whether the
+API is actually answering, not just whether the container is running.
 
 You can start the same image with each environment's settings:
 
 ```bat
-docker run --rm --env-file envs/staging.env clinicslot:1.0.0
+docker run --rm -p 8000:8000 --env-file envs/staging.env clinicslot:1.0.0
 ```
 
 The `envs/*.env` files come from Terraform (next section).
@@ -163,7 +192,7 @@ on its PATH.
 | 8 | Package Release | Versioned ZIP + `build-info.txt` (version, build, commit, time) | `dist/` |
 | 9 | Verify Release | Checks the ZIP has what it needs and nothing it shouldn't | console |
 | 10 | Docker Build | Builds `clinicslot:<version>-<commit>` (and moves `:latest` on main only) | `docker image ls` |
-| 11 | Container Smoke Test | Runs the tests inside the image and the default command, saves `docker logs` | `reports/container-run.log` |
+| 11 | Container Smoke Test | Runs the tests inside the image, the CLI demo, then starts the API and calls it (health, a booking, a clash, metrics) | `reports/container-run.log`, `reports/api-container.log` |
 | 12 | Archive Release | Keeps the ZIP and build-info against the build | Build artifacts |
 | 13 | Promote to Staging | Only if `PROMOTE_TO_STAGING` is ticked: waits for someone to approve, then tags the same image `:staging` | input step, tags |
 

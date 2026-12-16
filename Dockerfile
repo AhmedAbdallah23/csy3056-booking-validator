@@ -1,7 +1,9 @@
 # ClinicSlot booking validator image
 #
-# Default command runs the component against the sample requests.
-# The same image can also run the test suite:
+# By default it runs the booking API on port 8000:
+#   docker run --rm -p 8000:8000 clinicslot:<tag>
+# The same image can also run the CLI demo or the test suite:
+#   docker run --rm clinicslot:<tag> python -m src.cli --input data/sample_requests.json --now 2027-01-11T08:00
 #   docker run --rm clinicslot:<tag> python -m pytest -v
 
 # Pinned Python version - every environment gets exactly the same runtime
@@ -15,9 +17,12 @@ LABEL org.opencontainers.image.title="clinicslot" \
       org.opencontainers.image.revision="${GIT_COMMIT}"
 
 # Don't write .pyc files, and flush output straight away so docker logs shows it
+# HOST=0.0.0.0 so the API can be reached from outside the container
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    CLINIC_ENV=dev
+    CLINIC_ENV=dev \
+    HOST=0.0.0.0 \
+    PORT=8000
 
 WORKDIR /app
 
@@ -36,4 +41,10 @@ COPY tests ./tests
 RUN useradd --create-home --uid 10001 clinic
 USER clinic
 
-CMD ["python", "-m", "src.cli", "--input", "data/sample_requests.json", "--now", "2027-01-11T08:00"]
+EXPOSE 8000
+
+# Docker marks the container unhealthy if /health stops answering
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+
+CMD ["python", "-m", "src.api"]
