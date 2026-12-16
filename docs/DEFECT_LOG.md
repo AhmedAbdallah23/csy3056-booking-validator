@@ -13,6 +13,7 @@ and only then the fix. After each fix I re-ran everything.
 | DEF-005 | Spotted in the Jenkins build descriptions, checked with docker inspect | Fixed | Image tag includes the commit, `latest` only moves on main |
 | DEF-006 | Jenkins build causes on main #4 and #5 | Fixed | One build per push now |
 | DEF-007 | Jenkins fingerprints page for main #9 | Fixed | Packaging clears old ZIPs first |
+| DEF-008 | Build stuck "waiting for executor", Jenkins node page | Fixed (environment) | Jenkins disk space monitor + regular clean-up |
 
 ---
 
@@ -253,6 +254,64 @@ deletes any old `clinicslot-*.zip` in the output folder before it builds the
 new one. Checked it locally by putting two fake old ZIPs in `dist/` first -
 after running the script only the new ZIP was left, and the release check
 still passed.
+
+---
+
+## DEF-008 - Jenkins stopped building because the disk was nearly full
+
+**How I found it:** after pushing the API branch, build 1 on
+`feature/booking-api` started but never got past this:
+
+```
+[Pipeline] node
+Still waiting to schedule task
+Waiting for next available executor
+```
+
+Both executors showed as idle, so it wasn't another build hogging them. The
+Built-In Node page explained it:
+
+```
+Disk space is below threshold of 1.00 GiB. Only 830.55 MiB out of 237.14 GiB
+left on C:\Users\ahmed\jenkins-csy3056.
+```
+
+Jenkins had taken its own node offline to protect itself, so nothing could run.
+
+**Why:** nothing in the code - this was the build environment (the "agent /
+tooling" type of failure from lecture 4). My laptop's C: drive was almost full,
+and the delivery setup was making it worse over time:
+
+| What | Size |
+|------|------|
+| Docker's virtual disk (images + build cache from every build) | 7.4 GB |
+| pip download cache | 917 MB |
+| Jenkins workspaces (a fresh `.venv` for every branch) | 527 MB |
+
+Every branch gets its own workspace and virtual environment, and every build
+adds another Docker image, so the more branches I made the faster it filled up.
+
+**Fix:**
+- deleted the Jenkins workspaces for this project (Jenkins rebuilds them on the
+  next build, so nothing is lost)
+- cleared the pip cache
+- removed the old `clinicslot` images and the Docker build cache (kept
+  `latest` and `staging`)
+- freed up some space on the laptop myself as well
+
+That took free space from 0.61 GB to 1.80 GB. I used "Refresh status" on the
+Nodes page so Jenkins re-checked the disk, the node came back online and the
+waiting build carried on by itself and passed. Evidence is in the evidence
+folder (65-67).
+
+**What I took from it:** the Jenkins disk monitor did exactly what it should -
+it's better for builds to wait than to fail half way through a Docker build
+with a full disk. I didn't lower the threshold to get round it, because that
+would just hide the problem. In a real setup builds would run on separate
+agents (or containers) that get cleaned up after each build, rather than on the
+controller itself, and old images/workspaces would be cleared on a schedule.
+Jenkins actually shows a warning about building on the built-in node for this
+reason.
 
 ---
 
