@@ -14,6 +14,7 @@ and only then the fix. After each fix I re-ran everything.
 | DEF-006 | Jenkins build causes on main #4 and #5 | Fixed | One build per push now |
 | DEF-007 | Jenkins fingerprints page for main #9 | Fixed | Packaging clears old ZIPs first |
 | DEF-008 | Build stuck "waiting for executor", Jenkins node page | Fixed (environment) | Jenkins disk space monitor + regular clean-up |
+| DEF-009 | Practising a rollback in staging | Fixed (rollback steps changed) | Roll back to a compatible version, then check `/health` |
 
 ---
 
@@ -312,6 +313,46 @@ agents (or containers) that get cleaned up after each build, rather than on the
 controller itself, and old images/workspaces would be cleared on a schedule.
 Jenkins actually shows a warning about building on the built-in node for this
 reason.
+
+---
+
+## DEF-009 - Rolling back to the previous version took the API away
+
+**How I found it:** I'd written a rollback plan but never tried it, so I
+promoted main build 15 to staging and then rolled it back, following my own
+README:
+
+```
+docker tag clinicslot:staging-previous clinicslot:staging
+docker run -d --name slot --env-file envs/staging.env -p 127.0.0.1:8001:8000 clinicslot:staging
+```
+
+**What I expected:** the older version running and answering `/health`.
+
+**What I got:** no answer after 10 seconds, and the container had already
+stopped:
+
+```
+slot  Exited (0)  "python -m src.cli ..."
+```
+
+**Why:** the last time I'd promoted anything was main build 9, which was before
+I added the API. So `staging-previous` was a version that only runs the command
+line demo and then exits. The rollback itself worked, it just went back to
+something the booking website couldn't have used. It exited with code 0 as
+well, so nothing looked like an error unless you checked `/health`.
+
+**Fix (branch `fix/rollback-target`):** changed the rollback steps in the
+README. You now pick the last version that has what the callers need, using its
+commit tag, and it only counts as recovered once `/health` answers. Tried it
+with `clinicslot:1.0.0-30c4253` (the last main build before this one with the
+API) and it was healthy again in 1.6 seconds. That's one container on my
+laptop, so a real service would take longer.
+
+**Stopping it coming back:** it's a manual step for now, so it depends on
+someone following the README. A better version would be for the pipeline to
+check `/health` after a promotion and roll back by itself if it fails. Evidence
+is in the evidence folder (83-85).
 
 ---
 
