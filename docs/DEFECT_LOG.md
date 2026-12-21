@@ -15,6 +15,7 @@ and only then the fix. After each fix I re-ran everything.
 | DEF-007 | Jenkins fingerprints page for main #9 | Fixed | Packaging clears old ZIPs first |
 | DEF-008 | Build stuck "waiting for executor", Jenkins node page | Fixed (environment) | Jenkins disk space monitor + regular clean-up |
 | DEF-009 | Practising a rollback in staging | Fixed (rollback steps changed) | Roll back to a compatible version, then check `/health` |
+| DEF-010 | Checking the whole project before submitting | Fixed | Smoke test works out its own date |
 
 ---
 
@@ -353,6 +354,41 @@ laptop, so a real service would take longer.
 someone following the README. A better version would be for the pipeline to
 check `/health` after a promotion and roll back by itself if it fails. Evidence
 is in the evidence folder (83-85).
+
+---
+
+## DEF-010 - The API smoke test was going to stop working on 12 January
+
+**How I found it:** going through the whole project before submitting, I
+noticed `scripts/smoke_test_api.py` always booked 12 January 2027 at 09:00. The
+rules need 2 hours' notice, so that date would stop being valid.
+
+**Checked it by moving the clock forward** (the API takes the clock as a
+parameter, so I didn't have to wait):
+
+```
+2027-01-12T06:59   201 ACCEPTED
+2027-01-12T07:01   422 INSUFFICIENT_NOTICE
+2027-01-14T09:00   422 INSUFFICIENT_NOTICE
+```
+
+**Why it matters:** the smoke test expects a 201, so from 07:00 on 12 January
+every Jenkins build would have failed at Container Smoke Test, even though
+nothing was wrong with the code. Every build so far was green, so nothing
+pointed to it.
+
+**Why:** I was careful to pass a fixed time into the pytest tests, but this
+script talks to a real container using the real clock, so a fixed date doesn't
+work there.
+
+**Fix (branch `fix/smoke-test-date`):** the script now books the first weekday
+that's at least a week away. I checked that date against the API for every day
+of the next year at three times of day and it was accepted every time. The
+example in the README had the same problem, so I moved its date and added a
+note to change it.
+
+**What I took from it:** a green build only tells you it works today. Anything
+with a date in it needs checking against a later clock as well.
 
 ---
 

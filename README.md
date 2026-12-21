@@ -111,8 +111,11 @@ python -m src.api                              :: http://127.0.0.1:8000
 Status codes: `201` accepted, `400` bad request, `409` clash or duplicate,
 `422` breaks a booking rule, `503` something unexpected went wrong.
 
+Change the date in this example to a weekday in the next 90 days, otherwise the
+booking window rule will refuse it:
+
 ```bat
-curl -X POST http://127.0.0.1:8000/bookings -H "Content-Type: application/json" -d "{\"booking_id\": \"B-1\", \"patient_ref\": \"P-2001\", \"clinician_id\": \"C-01\", \"start\": \"2027-01-12T09:00\", \"end\": \"2027-01-12T09:15\"}"
+curl -X POST http://127.0.0.1:8000/bookings -H "Content-Type: application/json" -d "{\"booking_id\": \"B-1\", \"patient_ref\": \"P-2001\", \"clinician_id\": \"C-01\", \"start\": \"2027-03-09T09:00\", \"end\": \"2027-03-09T09:15\"}"
 ```
 
 The other checks Jenkins runs, if you want to run them yourself:
