@@ -210,8 +210,12 @@ branch starts a build of that branch by itself.
 - **Build once, promote the same image** - staging and prod run the exact image
   that passed the pipeline, only the env file changes.
 - Before promoting, whatever was in staging gets tagged `:staging-previous`.
-  **Rollback** = put that one back (`docker tag clinicslot:staging-previous clinicslot:staging`)
-  or run any older `clinicslot:<version>-<commit>` tag.
+- **Rollback:**
+  1. Pick the last version that still has what the callers need, e.g. the API.
+     That's often `:staging-previous`, but not always (see DEF-009).
+  2. Tag it and restart the container:
+     `docker tag clinicslot:<version>-<commit> clinicslot:staging`
+  3. Call `/health`. It's only recovered once that answers.
 - New stuff like the Saturday clinic goes out behind a feature flag, so it can
   be switched off without redeploying.
 
