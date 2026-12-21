@@ -13,6 +13,7 @@ import http.client
 import json
 import sys
 import time
+from datetime import date, timedelta
 from urllib.parse import urlsplit
 
 # Plain http.client on purpose - it can only talk HTTP to the host and port we
@@ -45,6 +46,15 @@ def wait_for_health(base, seconds=30):
     raise SystemExit(f"API never came up at {base}/health")
 
 
+def booking_day(today):
+    """A weekday about a week away, so the booking is always inside the
+    2 hours to 90 days window (a fixed date would stop working - DEF-010)."""
+    day = today + timedelta(days=7)
+    while day.weekday() >= 5:  # skip Saturday and Sunday
+        day += timedelta(days=1)
+    return day
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     base = argv[0].rstrip("/")
@@ -53,10 +63,11 @@ def main(argv=None):
     health = wait_for_health(base)
     print(f"health: {health}")
 
+    day = booking_day(date.today()).isoformat()
     good = {"booking_id": "B-9001", "patient_ref": "P-9001", "clinician_id": "C-01",
-            "start": "2027-01-12T09:00", "end": "2027-01-12T09:15"}
+            "start": f"{day}T09:00", "end": f"{day}T09:15"}
     clash = dict(good, booking_id="B-9002", patient_ref="P-9002",
-                 start="2027-01-12T09:10", end="2027-01-12T09:25")
+                 start=f"{day}T09:10", end=f"{day}T09:25")
 
     for name, body, expected in (("good booking", good, 201), ("clashing booking", clash, 409)):
         status, reply = call("POST", f"{base}/bookings", body)
